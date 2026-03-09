@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport" />
+    <meta name="theme-color" content="#f8fafc">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="manifest" href="manifest.json">
+    <title>Employee Attendance</title>
+
+    <!-- Required Scripts & Fonts for the New UI -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+        rel="stylesheet" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- Tailwind Config from Stitch ML -->
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#1c59f2",
+                        "background-light": "#f8fafc",
+                        "background-dark": "#101522",
+                    },
+                    fontFamily: {
+                        "display": ["Inter", "sans-serif"]
+                    },
+                    borderRadius: { "DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px" },
+                },
+            },
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+
+        .class-hidden {
+            display: none !important;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Spinning Animation for Loading states */
+        .spinner {
+            animation: spin 1s linear infinite;
+            width: 1.5rem;
+            height: 1.5rem;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            display: inline-block;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-background-light dark:bg-background-dark font-display flex justify-center min-h-screen">
+    <div
+        class="w-full max-w-md bg-background-light dark:bg-background-dark relative flex flex-col h-[100dvh] overflow-hidden shadow-2xl shadow-slate-200/50 dark:shadow-black/50">
+
+        <!-- ==================== LOGIN VIEW ==================== -->
+        <div id="loginView"
+            class="h-full flex flex-col items-center justify-center p-8 bg-background-light absolute inset-0 z-50 transition-opacity duration-300">
+            <div
+                class="bg-white p-8 rounded-3xl shadow-lg border border-slate-100 flex flex-col items-center w-full max-w-[320px]">
+                <div class="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
+                    <span class="material-symbols-outlined text-primary text-3xl">waving_hand</span>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900 mb-2">Welcome</h1>
+                <p class="text-slate-500 text-sm text-center mb-8">Connect to the Organization Wi-Fi and login to
+                    register your attendance automatically.</p>
+
+                <div id="g_id_onload"
+                    data-client_id="1060528634869-vffouvldkgm177a463g97m2rpm39qn6t.apps.googleusercontent.com"
+                    data-context="signin" data-ux_mode="popup" data-callback="handleCredentialResponse"
+                    data-auto_prompt="false">
+                </div>
+                <div class="g_id_signin mb-4" data-type="standard" data-shape="rectangular" data-theme="outline"
+                    data-text="signin_with" data-size="large" data-logo_alignment="left"></div>
+
+                <div class="mt-4 w-full text-center">
+                    <a href="#" id="demoLoginBtn"
+                        class="text-xs text-slate-500 hover:text-primary font-medium transition-colors">Employee
+                        Demo</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== MAIN APP CONTAINER ==================== -->
+        <div id="appContainer" class="class-hidden flex flex-col h-full w-full">
+
+            <!-- Dynamic Content Area -->
+            <div class="flex-1 overflow-x-hidden overflow-y-auto no-scrollbar pb-24 relative">
+
+                <!-- 1. DASHBOARD TAB -->
+                <section id="checkin-tab" class="tab-content absolute inset-0 overflow-y-auto p-6 space-y-6 pt-12">
+
+                    <!-- Pull-to-Refresh Indicator -->
+                    <div id="pullRefreshIndicator"
+                        class="flex items-center justify-center gap-2 py-0 overflow-hidden transition-all duration-300 -mt-6"
+                        style="max-height: 0; opacity: 0;">
+                        <div id="pullRefreshSpinner"
+                            class="w-6 h-6 border-3 border-primary/30 border-t-primary rounded-full">
+                        </div>
+                        <span id="pullRefreshText" class="text-xs font-semibold text-slate-400">Pull to refresh</span>
+                    </div>
+
+                    <div class="flex items-center justify-between mt-2">
+                        <h1 class="text-[28px] font-bold text-slate-900 dark:text-slate-100 tracking-tight">Attendance
+                        </h1>
+                        <div class="flex flex-col items-end gap-1.5">
+                            <div id="dashLiveStatus"
+                                class="flex items-center gap-1.5 px-3 py-1 bg-slate-100 text-slate-500 rounded-full text-[12px] font-semibold tracking-wide">
+                                <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                                Checking...
+                            </div>
+                            <button id="notificationBellBtn"
+                                class="flex items-center justify-center relative w-8 h-8 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">
+                                <span class="material-symbols-outlined text-[20px]">notifications</span>
+                                <span id="notificationBadge"
+                                    class="class-hidden absolute top-0 right-0 flex h-3 w-3 items-center justify-center rounded-full bg-red-500 ring-2 ring-white"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Welcome Card -->
+                    <div
+                        class="flex items-center gap-4 bg-white dark:bg-slate-800 p-5 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <div id="userAvatar"
+                            class="w-16 h-16 rounded-full bg-cover bg-center ring-4 ring-background-light dark:ring-slate-900"
+                            style="background-image: url('https://ui-avatars.com/api/?name=User&background=1c59f2&color=fff');">
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">Welcome,
+                                <span id="dashName">User</span>!
+                            </h2>
+                        </div>
+                    </div>
+
+                    <!-- Stats Grid -->
+                    <div class="grid grid-cols-3 gap-3">
+                        <div
+                            class="flex flex-col gap-1.5 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <span
+                                class="text-slate-500 dark:text-slate-400 text-[11px] uppercase font-bold tracking-wider">Last
+                                Login</span>
+                            <span class="text-slate-900 dark:text-slate-100 text-sm font-bold truncate"
+                                id="dashLastLogin">--</span>
+                        </div>
+                        <div
+                            class="flex flex-col gap-1.5 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <span
+                                class="text-slate-500 dark:text-slate-400 text-[11px] uppercase font-bold tracking-wider">Present</span>
+                            <span class="text-slate-900 dark:text-slate-100 text-lg font-bold"
+                                id="dashTotalPresent">0</span>
+                        </div>
+                        <div
+                            class="flex flex-col gap-1.5 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <span
+                                class="text-slate-500 dark:text-slate-400 text-[11px] uppercase font-bold tracking-wider">Leaves</span>
+                            <span class="text-slate-900 dark:text-slate-100 text-lg font-bold"
+                                id="dashTotalLeaves">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Admin Portal Entry -->
+                    <button id="adminPortalBtn"
+                        class="class-hidden tab-btn w-full mt-4 flex items-center justify-between p-4 bg-primary text-white rounded-2xl shadow-lg shadow-primary/30 transition-transform active:scale-95"
+                        data-tab="admin-tab">
+                        <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-[24px]">shield_person</span>
+                            <div class="text-left">
+                                <h3 class="font-bold text-sm">Admin Dashboard</h3>
+                                <p class="text-white/80 text-xs">Manage employees & reports</p>
+                            </div>
+                        </div>
+                        <span class="material-symbols-outlined">chevron_right</span>
+                    </button>
+
+                    <!-- Shift Progress -->
+                    <div id="shiftTracker"
+                        class="class-hidden bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <div class="flex justify-between items-end mb-4">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-slate-100">Today's Shift</h3>
+                                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-semibold"
+                                    id="shiftEtaText">ETA: --</p>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xl font-bold text-primary" id="shiftTimeText">0h 0m</span>
+                                <p
+                                    class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                                    Elapsed</p>
+                            </div>
+                        </div>
+                        <div class="h-2.5 w-full bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <div id="shiftProgressBar" class="h-full bg-primary rounded-full" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div class="flex flex-col gap-4 mt-2 pb-32">
+                        <form id="checkInForm" class="w-full m-0 p-0 hidden"></form>
+                        <!-- Hidden dummy form for JS compatibility if needed -->
+
+                        <!-- Primary Check-In / Check-Out trigger -->
+                        <button type="button" id="submitBtn"
+                            class="w-full h-16 bg-primary text-white rounded-[2rem] font-bold text-[17px] shadow-[0_8px_24px_-6px_rgba(28,89,242,0.5)] flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors">
+                            <span class="material-symbols-outlined text-[28px] mr-1">fingerprint</span>
+                            <span class="btn-text">Check In</span>
+                            <div class="spinner class-hidden"></div>
+                        </button>
+
+                        <button type="button" id="checkoutBtn"
+                            class="class-hidden w-full h-16 bg-slate-800 text-white rounded-[2rem] font-bold text-[17px] shadow-lg flex items-center justify-center gap-2">
+                            <span class="material-symbols-outlined text-[24px]">logout</span>
+                            <span class="btn-text">Check Out</span>
+                            <div class="spinner class-hidden"></div>
+                        </button>
+
+                        <div id="breakButtonsContainer" class="class-hidden flex gap-4">
+                            <button type="button" id="takeBreakBtn"
+                                class="flex-1 h-14 bg-amber-100 text-amber-600 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-colors hover:bg-amber-200">
+                                <span class="material-symbols-outlined text-[20px]">coffee</span>
+                                <span class="btn-text">Take Break</span>
+                                <div class="spinner class-hidden"></div>
+                            </button>
+                            <button type="button" id="resumeShiftBtn"
+                                class="class-hidden flex-1 h-14 bg-emerald-100 text-emerald-600 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-colors hover:bg-emerald-200">
+                                <span class="material-symbols-outlined text-[20px]">play_arrow</span>
+                                <span class="btn-text">Resume Shift</span>
+                                <div class="spinner class-hidden"></div>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. HISTORY TAB -->
+                <section id="history-tab" class="tab-content class-hidden absolute inset-0 overflow-y-auto px-4 py-6">
+                    <div
+                        class="flex items-center bg-background-light p-4 sticky top-0 z-10 border-b border-slate-200 mb-6 mt-6">
+                        <h2 class="text-xl font-bold leading-tight flex-1 text-slate-900">Attendance History</h2>
+                        <button id="refreshBtn"
+                            class="flex size-10 items-center justify-center rounded-full hover:bg-slate-200 transition-colors text-primary">
+                            <span class="material-symbols-outlined">refresh</span>
+                        </button>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div id="logsLoader" class="flex flex-col items-center justify-center py-10 opacity-60">
+                        <div class="spinner border-primary !w-8 !h-8 mb-4"></div>
+                        <p class="text-sm font-semibold text-slate-500">Fetching records...</p>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="emptyState"
+                        class="class-hidden flex flex-col items-center justify-center py-12 opacity-60">
+                        <span class="material-symbols-outlined text-[48px] text-slate-400 mb-4">event_busy</span>
+                        <p class="text-sm font-semibold text-slate-500">No attendance records found today.</p>
+                    </div>
+
+                    <div class="relative pl-6 border-l-2 border-slate-200 space-y-6" id="logsList">
+                        <!-- Javascript injects timeline cards here -->
+                    </div>
+                </section>
+
+                <!-- 3. REQUESTS TAB -->
+                <section id="requests-tab" class="tab-content class-hidden absolute inset-0 overflow-y-auto pt-6">
+                    <div class="flex items-center p-5 pt-8 justify-between shrink-0 mb-4 border-b border-slate-200">
+                        <h2 class="text-slate-900 text-xl font-bold tracking-tight">Request Leave</h2>
+                    </div>
+
+                    <div class="px-5 mb-4">
+                        <div class="flex p-1 bg-slate-200/60 rounded-full shadow-inner">
+                            <button
+                                class="flex-1 text-slate-500 text-sm font-semibold h-10 flex items-center justify-center rounded-full transition-colors hover:text-slate-700">Annual</button>
+                            <button
+                                class="flex-1 text-slate-900 text-sm font-semibold h-10 flex items-center justify-center rounded-full bg-white shadow-sm transition-colors">Sick</button>
+                            <button
+                                class="flex-1 text-slate-500 text-sm font-semibold h-10 flex items-center justify-center rounded-full transition-colors hover:text-slate-700">Unpaid</button>
+                        </div>
+                    </div>
+
+                    <div class="mx-5 mb-4 bg-white rounded-[1.5rem] p-5 shadow-sm border border-slate-100">
+                        <div class="flex items-center justify-between mb-4 px-1">
+                            <button id="prevMonthBtn"
+                                class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"><span
+                                    class="material-symbols-outlined">chevron_left</span></button>
+                            <p id="calendarMonthText" class="text-slate-900 dark:text-white text-base font-bold">
+                                September 2024</p>
+                            <button id="nextMonthBtn"
+                                class="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"><span
+                                    class="material-symbols-outlined">chevron_right</span></button>
+                        </div>
+
+                        <!-- Days Header -->
+                        <div class="grid grid-cols-7 mb-2">
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                S</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                M</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                T</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                W</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                T</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                F</p>
+                            <p
+                                class="text-slate-400 dark:text-slate-500 text-[13px] font-semibold text-center h-8 flex items-center justify-center">
+                                S</p>
+                        </div>
+
+                        <!-- Dates Grid -->
+                        <div id="calendarGrid" class="grid grid-cols-7 gap-y-1">
+                            <!-- Javascript fills this -->
+                        </div>
+                    </div>
+
+                    <!-- Selected Dates Summary -->
+                    <div id="selectedDatesSummary"
+                        class="class-hidden mx-5 mb-2 p-4 bg-primary/5 border border-primary/20 rounded-2xl">
+                        <div class="flex items-start gap-3">
+                            <span
+                                class="material-symbols-outlined text-primary text-[20px] mt-0.5">event_available</span>
+                            <div class="flex-1">
+                                <p class="text-xs font-bold text-primary uppercase tracking-wide mb-1.5">Selected Dates
+                                </p>
+                                <div id="selectedDatePills" class="flex flex-wrap gap-1.5">
+                                    <!-- Pills injected by JS -->
+                                </div>
+                            </div>
+                            <button onclick="clearAllDates()"
+                                class="text-slate-400 hover:text-red-400 transition-colors">
+                                <span class="material-symbols-outlined text-[18px]">close</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mx-5 mb-4 bg-white rounded-[1.5rem] p-5 shadow-sm border border-slate-100">
+                        <label class="block text-sm font-bold text-slate-800 mb-3 px-1">Reason for Leave</label>
+                        <textarea id="leaveReasonInput"
+                            class="w-full bg-background-light border-none rounded-xl p-4 text-sm focus:ring-2 focus:ring-primary outline-none resize-none h-28 text-slate-900 placeholder-slate-400"
+                            placeholder="I am experiencing mild flu symptoms and need time to rest..."></textarea>
+                    </div>
+
+                    <div class="px-5 pb-32 mt-2">
+                        <button id="submitLeaveBtn"
+                            class="w-full flex items-center justify-center gap-2 h-[56px] bg-primary text-white rounded-full text-base font-bold tracking-wide shadow-lg shadow-primary/30 transition-transform active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                            <span class="material-symbols-outlined text-[20px]">send</span>
+                            Submit Leave Request
+                        </button>
+                        <p class="text-center text-xs text-slate-400 mt-3">Select dates above, then tap the button to
+                            request leave.</p>
+                    </div>
+                </section>
+
+                <!-- 4. PROFILE TAB -->
+                <section id="profile-tab" class="tab-content class-hidden absolute inset-0 overflow-y-auto">
+                    <div
+                        class="flex items-center p-4 pb-2 justify-between sticky top-0 bg-background-light/80 backdrop-blur-md z-10 pt-12">
+                        <h2 class="text-xl font-bold leading-tight flex-1 text-center">Profile Settings</h2>
+                    </div>
+
+                    <div class="flex p-6">
+                        <div class="flex w-full flex-col gap-5 items-center">
+                            <div id="profileAvatarBig"
+                                class="bg-center bg-no-repeat aspect-square bg-cover rounded-full h-32 w-32 shadow-sm border border-slate-200"
+                                style='background-image: url("https://ui-avatars.com/api/?name=User&background=1c59f2&color=fff&size=128");'>
+                            </div>
+                            <div class="flex flex-col items-center justify-center">
+                                <p class="text-2xl font-bold leading-tight text-slate-900" id="profileName">User</p>
+                                <p class="text-slate-500 text-base font-medium mt-1">Senior Operator</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 py-2 mb-8">
+                        <div
+                            class="bg-white rounded-lg shadow-sm border border-slate-100 overflow-hidden divide-y divide-slate-100">
+                            <button id="profilePersonalInfoBtn"
+                                class="w-full flex items-center gap-4 px-4 py-4 hover:bg-slate-50 transition-colors">
+                                <div class="flex items-center gap-4 flex-1">
+                                    <div
+                                        class="flex items-center justify-center rounded-full bg-primary/10 text-primary shrink-0 size-10">
+                                        <span class="material-symbols-outlined">person</span>
+                                    </div>
+                                    <p class="text-base font-medium text-slate-900 flex-1 text-left">Personal Info</p>
+                                </div>
+                                <span class="material-symbols-outlined text-slate-400">chevron_right</span>
+                            </button>
+                            <button id="profileNotificationsBtn"
+                                class="w-full flex items-center gap-4 px-4 py-4 hover:bg-slate-50 transition-colors">
+                                <div class="flex items-center gap-4 flex-1">
+                                    <div
+                                        class="flex items-center justify-center rounded-full bg-primary/10 text-primary shrink-0 size-10">
+                                        <span class="material-symbols-outlined">notifications</span>
+                                    </div>
+                                    <p class="text-base font-medium text-slate-900 flex-1 text-left">Notifications</p>
+                                </div>
+                                <span class="material-symbols-outlined text-slate-400">chevron_right</span>
+                            </button>
+                            <div class="w-full flex items-center gap-4 px-4 py-4">
+                                <div class="flex items-center gap-4 flex-1">
+                                    <div
+                                        class="flex items-center justify-center rounded-full bg-slate-100 text-slate-400 shrink-0 size-10">
+                                        <span class="material-symbols-outlined">dark_mode</span>
+                                    </div>
+                                    <p class="text-base font-medium text-slate-400 flex-1 text-left">Dark Mode (Coming
+                                        Soon)</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-4 mt-auto pb-10">
+                        <button id="logoutBtn"
+                            class="w-full flex items-center justify-center gap-2 px-4 py-4 bg-red-50 text-red-600 rounded-2xl font-semibold text-base hover:bg-red-100 transition-colors">
+                            <span class="material-symbols-outlined">logout</span>
+                            Sign Out Account
+                        </button>
+                    </div>
+                </section>
+
+                <!-- 5. ADMIN TAB (HIDDEN BY DEFAULT) -->
+                <section id="admin-tab"
+                    class="tab-content class-hidden absolute inset-0 overflow-y-auto px-4 py-6 bg-slate-50">
+                    <div
+                        class="flex items-center bg-slate-50 p-4 sticky top-0 z-10 border-b border-slate-200 mb-6 mt-6">
+                        <h2 class="text-xl font-bold leading-tight flex-1 text-slate-900">Admin Portal</h2>
+                        <button id="refreshAdminBtn"
+                            class="flex size-10 items-center justify-center rounded-full hover:bg-slate-200 transition-colors text-primary">
+                            <span class="material-symbols-outlined">refresh</span>
+                        </button>
+                    </div>
+
+                    <!-- Admin Overall Stats -->
+                    <div class="grid grid-cols-3 gap-3 mb-6">
+                        <div class="flex flex-col gap-1.5 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <span class="text-slate-500 text-[11px] uppercase font-bold tracking-wider">Present</span>
+                            <span class="text-emerald-600 text-lg font-bold" id="adminTotalPresent">--</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <span class="text-slate-500 text-[11px] uppercase font-bold tracking-wider">Checked
+                                Out</span>
+                            <span class="text-rose-600 text-lg font-bold" id="adminTotalCheckedOut">--</span>
+                        </div>
+                        <div class="flex flex-col gap-1.5 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <span class="text-slate-500 text-[11px] uppercase font-bold tracking-wider">Offline</span>
+                            <span class="text-slate-400 text-lg font-bold" id="adminTotalOffline">--</span>
+                        </div>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div id="adminLoader" class="flex flex-col items-center justify-center py-10 opacity-60">
+                        <div class="spinner border-primary !w-8 !h-8 mb-4"></div>
+                        <p class="text-sm font-semibold text-slate-500">Loading directory...</p>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div id="adminEmpty"
+                        class="class-hidden flex flex-col items-center justify-center py-12 opacity-60">
+                        <span class="material-symbols-outlined text-6xl text-slate-300 mb-2">group_off</span>
+                        <p class="text-slate-500 font-medium text-sm">No employees found.</p>
+                    </div>
+
+                    <!-- Admin Employee Directory Table -->
+                    <div id="adminTableContainer"
+                        class="class-hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-12">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse whitespace-nowrap">
+                                <thead>
+                                    <tr class="bg-slate-100 border-b border-slate-200">
+                                        <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Name</th>
+                                        <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Role</th>
+                                        <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Status</th>
+                                        <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Last Sync</th>
+                                        <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                            Email</th>
+                                        <th
+                                            class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
+                                            Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adminTableBody" class="divide-y divide-slate-100">
+                                    <!-- Injected by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+
+            </div> <!-- /Dynamic Content Area -->
+
+            <!-- ==================== BOTTOM NAVIGATION (TABS) ==================== -->
+            <div
+                class="absolute bottom-0 w-full bg-white border-t border-slate-100 pb-safe shadow-[0_-8px_30px_-15px_rgba(0,0,0,0.1)] z-40">
+                <nav class="flex justify-between px-6 pt-3 pb-5">
+                    <!-- Nav Item 1: Home -->
+                    <button class="tab-btn active group flex flex-col items-center gap-1.5" data-tab="checkin-tab">
+                        <div
+                            class="nav-icon flex h-8 items-center justify-center px-4 bg-primary/10 text-primary rounded-full group-[.active]:bg-primary/20 transition-colors">
+                            <span class="material-symbols-outlined text-[24px]"
+                                style="font-variation-settings: 'FILL' 1;">home</span>
+                        </div>
+                        <p
+                            class="text-[11px] font-semibold text-primary group-[:not(.active)]:text-slate-400 group-hover:text-slate-900 transition-colors">
+                            Home</p>
+                    </button>
+                    <!-- Nav Item 2: History -->
+                    <button class="tab-btn group flex flex-col items-center gap-1.5" data-tab="history-tab">
+                        <div
+                            class="nav-icon flex h-8 items-center justify-center px-4 bg-transparent text-slate-400 group-[.active]:bg-primary/10 group-[.active]:text-primary rounded-full transition-colors">
+                            <span class="material-symbols-outlined text-[24px]">history</span>
+                        </div>
+                        <p
+                            class="text-[11px] font-medium text-slate-400 group-[.active]:text-primary group-[.active]:font-semibold transition-colors">
+                            History</p>
+                    </button>
+                    <!-- Nav Item 3: Requests -->
+                    <button class="tab-btn group flex flex-col items-center gap-1.5" data-tab="requests-tab">
+                        <div
+                            class="nav-icon flex h-8 items-center justify-center px-4 bg-transparent text-slate-400 group-[.active]:bg-primary/10 group-[.active]:text-primary rounded-full transition-colors">
+                            <span class="material-symbols-outlined text-[24px]">event_note</span>
+                        </div>
+                        <p
+                            class="text-[11px] font-medium text-slate-400 group-[.active]:text-primary group-[.active]:font-semibold transition-colors">
+                            Requests</p>
+                    </button>
+                    <!-- Nav Item 4: Profile -->
+                    <button class="tab-btn group flex flex-col items-center gap-1.5" data-tab="profile-tab">
+                        <div
+                            class="nav-icon flex h-8 items-center justify-center px-4 bg-transparent text-slate-400 group-[.active]:bg-primary/10 group-[.active]:text-primary rounded-full transition-colors">
+                            <span class="material-symbols-outlined text-[24px]">person</span>
+                        </div>
+                        <p
+                            class="text-[11px] font-medium text-slate-400 group-[.active]:text-primary group-[.active]:font-semibold transition-colors">
+                            Profile</p>
+                    </button>
+                </nav>
+                <div class="w-full flex justify-center pb-2">
+                    <div class="w-1/3 h-1.5 bg-slate-900 rounded-full opacity-20"></div>
+                </div>
+            </div>
+
+        </div> <!-- /appContainer -->
+
+    </div> <!-- /max-w-md phone wrapper -->
+
+    <!-- Toast Notification System -->
+    <div id="toast"
+        class="class-hidden fixed top-4 left-1/2 -translate-x-1/2 max-w-[90%] w-max z-50 flex items-center gap-3 px-5 py-3 rounded-full shadow-xl transition-all duration-300 transform scale-95 opacity-0">
+        <span class="toast-icon material-symbols-outlined text-[20px]">info</span>
+        <span class="toast-message text-sm font-semibold tracking-wide">Message</span>
+    </div>
+
+    <!-- Notifications Modal Overlay -->
+    <div id="notificationsModal" class="class-hidden fixed inset-0 z-[60] flex justify-end">
+        <!-- Backdrop -->
+        <div id="notificationsBackdrop" class="absolute inset-0 bg-slate-900/20 backdrop-blur-sm transition-opacity">
+        </div>
+
+        <!-- Slide-over panel -->
+        <div id="notificationsPanel"
+            class="relative w-full max-w-sm h-[100dvh] bg-background-light dark:bg-slate-900 shadow-2xl flex flex-col transform transition-transform duration-300 translate-x-full">
+            <!-- Header -->
+            <div
+                class="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 z-10">
+                <h2 class="text-lg font-bold text-slate-900 dark:text-white">Notifications</h2>
+                <button id="closeNotificationsBtn"
+                    class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                    <span class="material-symbols-outlined text-xl">close</span>
+                </button>
+            </div>
+
+            <!-- List Content -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-3 relative no-scrollbar">
+
+                <!-- Loading State -->
+                <div id="notifLoader"
+                    class="absolute inset-0 flex items-center justify-center bg-background-light/80 z-10 class-hidden">
+                    <div class="spinner border-primary border-t-transparent w-8 h-8"></div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="notifEmptyState"
+                    class="flex flex-col items-center justify-center text-center h-full opacity-50 class-hidden pb-10">
+                    <span class="material-symbols-outlined text-6xl text-slate-300 mb-2">notifications_paused</span>
+                    <p class="text-slate-500 font-medium text-sm">No new notifications</p>
+                </div>
+
+                <!-- Actual Notification Items get injected here -->
+                <ul id="notificationsList" class="flex flex-col gap-3">
+                </ul>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Report Modal Overlay -->
+    <div id="adminReportModal" class="class-hidden fixed inset-0 z-[60] flex justify-end">
+        <div id="adminReportBackdrop" class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity">
+        </div>
+        <div id="adminReportPanel"
+            class="relative w-full max-w-2xl h-[100dvh] bg-background-light shadow-2xl flex flex-col transform transition-transform duration-300 translate-x-full">
+
+            <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white z-10">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900">Employee Report</h2>
+                    <p id="adminReportSubtitle" class="text-xs text-slate-500 font-medium">Select a month to view</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button id="downloadReportBtn" title="Download CSV"
+                        class="flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 font-semibold rounded-full hover:bg-emerald-100 transition-colors text-sm">
+                        <span class="material-symbols-outlined text-[18px]">download</span>
+                        Export
+                    </button>
+                    <button id="closeReportBtn"
+                        class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition-colors">
+                        <span class="material-symbols-outlined text-xl">close</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 bg-white border-b border-slate-100 flex items-center gap-4">
+                <input type="month" id="reportMonthPicker" class="form-input rounded-md border-slate-200 text-sm w-48">
+                <button id="fetchReportBtn"
+                    class="bg-primary text-white px-4 py-2 rounded-md font-medium text-sm hover:bg-primary/90 transition">View</button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 bg-slate-50 relative">
+                <div id="reportLoader"
+                    class="absolute inset-0 flex items-center justify-center bg-slate-50/80 z-10 class-hidden">
+                    <div class="spinner border-primary border-t-transparent w-8 h-8 rounded-full border-4 animate-spin">
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 border-b border-slate-200">
+                                <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Date
+                                </th>
+                                <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Check-in
+                                </th>
+                                <th class="py-3 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Status
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody id="reportTableBody" class="divide-y divide-slate-100">
+                            <!-- Report rows injected here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .catch(err => console.error('Service Worker registration failed: ', err));
+            });
+        }
+    </script>
+</body>
+
+</html>

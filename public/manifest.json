@@ -1,0 +1,17 @@
+{
+    "name": "Employee Check-In",
+    "short_name": "Check-In",
+    "description": "Smart Employee Attendance & Dashboard System",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0f172a",
+    "theme_color": "#0f172a",
+    "icons": [
+        {
+            "src": "icon.svg",
+            "sizes": "192x192 512x512",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}
